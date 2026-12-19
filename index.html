@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conversor de vídeos para creadores</title>
+<style>
+  :root{--bg:#0f1115;--card:#181b22;--txt:#e9ecf1;--mut:#9aa3b2;--acc:#ff3b5c;--ok:#2ecc71}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+  header{padding:28px 20px 8px;text-align:center}
+  h1{margin:0 0 6px;font-size:28px} header p{margin:0;color:var(--mut)}
+  main{max-width:880px;margin:0 auto;padding:16px 20px 60px}
+  .card{background:var(--card);border-radius:14px;padding:20px;margin:16px 0}
+  .drop{border:2px dashed #39404f;border-radius:12px;padding:28px;text-align:center;cursor:pointer;color:var(--mut)}
+  .drop.on{border-color:var(--acc);color:var(--txt)}
+  video{width:100%;max-height:340px;background:#000;border-radius:10px;margin-top:14px;display:none}
+  .info{color:var(--mut);font-size:14px;margin-top:8px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap}
+  .tabs button{flex:1;min-width:180px;padding:14px;border:0;border-radius:10px;background:#232835;color:var(--txt);font-size:15px;cursor:pointer;text-align:left}
+  .tabs button.sel{background:var(--acc)}
+  .tabs small{display:block;opacity:.8;margin-top:4px}
+  .opts{margin-top:16px;display:none}
+  label{display:block;margin:10px 0 4px;color:var(--mut);font-size:14px}
+  select,input[type=range]{width:100%;padding:8px;border-radius:8px;background:#232835;color:var(--txt);border:0}
+  .go{margin-top:18px;width:100%;padding:16px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-size:17px;font-weight:700;cursor:pointer}
+  .go:disabled{opacity:.4;cursor:default}
+  .bar{height:10px;background:#232835;border-radius:5px;overflow:hidden;margin-top:14px;display:none}
+  .bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}
+  #estado{margin-top:10px;min-height:20px}
+  #salida a{display:inline-block;margin-top:12px;padding:12px 18px;background:var(--ok);color:#000;border-radius:10px;font-weight:700;text-decoration:none}
+  footer{color:var(--mut);font-size:13px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎛️ Conversor de vídeos para creadores</h1>
+  <p>Todo se hace en tu navegador: tus archivos no se suben a ningún sitio.</p>
+</header>
+<main>
+  <div class="card">
+    <div class="drop" id="drop">📂 Arrastra aquí un vídeo tuyo o <u>haz clic para elegirlo</u><br><small>MP4, WebM o MOV</small></div>
+    <input type="file" id="archivo" accept="video/*" hidden>
+    <video id="video" controls playsinline></video>
+    <div class="info" id="info"></div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <button data-m="audio">🎵 Sacar el audio<small>Guarda el sonido en WAV</small></button>
+      <button data-m="vertical">📱 Pasar a vertical<small>9:16 para Shorts, TikTok y Reels</small></button>
+      <button data-m="comprimir">🗜️ Comprimir<small>Que pese menos para enviarlo</small></button>
+    </div>
+
+    <div class="opts" id="o-audio">
+      <label>Desde (segundos) / hasta (0 = hasta el final)</label>
+      <div style="display:flex;gap:8px"><select id="aDesde"></select><select id="aHasta"></select></div>
+    </div>
+    <div class="opts" id="o-vertical">
+      <label>Relleno de los lados</label>
+      <select id="vFondo"><option value="blur">Vídeo desenfocado (como los Shorts)</option><option value="negro">Negro</option><option value="recorte">Recortar al centro (sin relleno)</option></select>
+      <label>Calidad</label>
+      <select id="vCal"><option value="8000000">Alta (1080×1920)</option><option value="4000000" selected>Normal</option><option value="2000000">Ligera</option></select>
+    </div>
+    <div class="opts" id="o-comprimir">
+      <label>Tamaño máximo del lado largo</label>
+      <select id="cTam"><option value="1920">1920 px</option><option value="1280" selected>1280 px</option><option value="854">854 px</option><option value="640">640 px</option></select>
+      <label>Bitrate: <span id="cBitTxt">1.5</span> Mbps (menos = archivo más pequeño)</label>
+      <input type="range" id="cBit" min="0.3" max="6" step="0.1" value="1.5">
+    </div>
+
+    <button class="go" id="go" disabled>Elige un vídeo y una opción</button>
+    <div class="bar" id="bar"><i></i></div>
+    <div id="estado"></div>
+    <div id="salida"></div>
+  </div>
+</main>
+<footer>Úsalo solo con vídeos tuyos o con permiso de su autor. Código abierto, licencia MIT.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const video = $('video');
+let fichero = null, modo = null, url = null;
+
+// ---------- elegir archivo ----------
+$('drop').onclick = () => $('archivo').click();
+$('archivo').onchange = e => cargar(e.target.files[0]);
+['dragover','dragenter'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('on'); }));
+['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('on'); }));
+$('drop').addEventListener('drop', e => e.dataTransfer.files[0] && cargar(e.dataTransfer.files[0]));
+
+function cargar(f) {
+  if (!f) return;
+  fichero = f;
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(f);
+  video.src = url; video.style.display = 'block';
+  video.onloadedmetadata = () => {
+    $('info').textContent = `${f.name} · ${video.videoWidth}×${video.videoHeight} · ${fmtT(video.duration)} · ${fmtMB(f.size)}`;
+    const d = Math.floor(video.duration);
+    $('aDesde').innerHTML = $('aHasta').innerHTML = '';
+    for (let s = 0; s <= d; s++) { $('aDesde').add(new Option(fmtT(s), s)); $('aHasta').add(new Option(s ? fmtT(s) : 'Final', s)); }
+    listo();
+  };
+}
+
+// ---------- elegir modo ----------
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  modo = b.dataset.m;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('sel', x === b));
+  document.querySelectorAll('.opts').forEach(o => o.style.display = o.id === 'o-' + modo ? 'block' : 'none');
+  listo();
+});
+$('cBit').oninput = () => $('cBitTxt').textContent = $('cBit').value;
+
+function listo() {
+  const ok = fichero && modo;
+  $('go').disabled = !ok;
+  $('go').textContent = !ok ? 'Elige un vídeo y una opción' : ({audio:'🎵 Sacar audio', vertical:'📱 Convertir a vertical', comprimir:'🗜️ Comprimir'})[modo];
+}
+
+$('go').onclick = async () => {
+  $('go').disabled = true; $('salida').innerHTML = ''; progreso(0);
+  try {
+    if (modo === 'audio') await sacarAudio();
+    else await recodificar(modo);
+  } catch (e) { estado('❌ ' + e.message); console.error(e); }
+  $('go').disabled = false;
+};
+
+// ---------- 1. sacar el audio (rápido, sin reproducir) ----------
+async function sacarAudio() {
+  estado('Leyendo el audio…');
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const buf = await ctx.decodeAudioData(await fichero.arrayBuffer()).catch(() => { throw new Error('Este vídeo no tiene audio o el navegador no puede leerlo.'); });
+  const sr = buf.sampleRate, desde = +$('aDesde').value, hasta = +$('aHasta').value || buf.duration;
+  if (hasta <= desde) throw new Error('"Hasta" tiene que ser mayor que "Desde".');
+  const i0 = Math.floor(desde * sr), i1 = Math.floor(Math.min(hasta, buf.duration) * sr);
+  const canales = [...Array(Math.min(2, buf.numberOfChannels))].map((_, c) => buf.getChannelData(c).subarray(i0, i1));
+  progreso(60);
+  const wav = aWav(canales, sr);
+  progreso(100);
+  descargar(wav, base() + '.wav', `✅ Audio listo (${fmtT(hasta - desde)}).`);
+  ctx.close();
+}
+
+function aWav(canales, sr) {
+  const n = canales[0].length, ch = canales.length, bytes = n * ch * 2;
+  const v = new DataView(new ArrayBuffer(44 + bytes));
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + bytes, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, sr, true);
+  v.setUint32(28, sr * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, bytes, true);
+  let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const s = Math.max(-1, Math.min(1, canales[c][i])); v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true); o += 2; }
+  return new Blob([v], { type: 'audio/wav' });
+}
+
+// ---------- 2 y 3. vertical / comprimir (se graba en tiempo real) ----------
+async function recodificar(m) {
+  const W0 = video.videoWidth, H0 = video.videoHeight;
+  let W, H, bitrate;
+  if (m === 'vertical') { W = 1080; H = 1920; bitrate = +$('vCal').value; if (bitrate < 8e6) { W = 720; H = 1280; } }
+  else { const max = +$('cTam').value, k = Math.min(1, max / Math.max(W0, H0)); W = Math.round(W0 * k / 2) * 2; H = Math.round(H0 * k / 2) * 2; bitrate = $('cBit').value * 1e6; }
+
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const fondo = $('vFondo').value;
+
+  function pintar() {
+    if (m === 'comprimir') { g.drawImage(video, 0, 0, W, H); return; }
+    if (fondo === 'recorte') { const k = Math.max(W / W0, H / H0); g.drawImage(video, (W - W0 * k) / 2, (H - H0 * k) / 2, W0 * k, H0 * k); return; }
+    if (fondo === 'blur') { const k = Math.max(W / W0, H / H0); g.filter = 'blur(28px) brightness(.6)'; g.drawImage(video, (W - W0 * k) / 2, (H - H0 * k) / 2, W0 * k, H0 * k); g.filter = 'none'; }
+    else { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); }
+    const k = Math.min(W / W0, H / H0); g.drawImage(video, (W - W0 * k) / 2, (H - H0 * k) / 2, W0 * k, H0 * k);
+  }
+
+  // audio del vídeo -> grabación (y por los altavoces, para que lo oigas)
+  // un vídeo solo se puede conectar una vez a WebAudio: se reutiliza la conexión
+  if (!video._audio) { const c = new AudioContext(); video._audio = { c, src: c.createMediaElementSource(video), dest: c.createMediaStreamDestination() }; video._audio.src.connect(video._audio.dest); video._audio.src.connect(c.destination); }
+  const { c: actx, dest } = video._audio;
+  await actx.resume();
+  const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+
+  const tipos = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
+  const tipo = tipos.find(t => MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(stream, { mimeType: tipo, videoBitsPerSecond: bitrate, audioBitsPerSecond: 128000 });
+  const trozos = []; rec.ondataavailable = e => e.data.size && trozos.push(e.data);
+  const fin = new Promise(r => rec.onstop = r);
+
+  video.pause(); video.currentTime = 0; video.muted = false; video.controls = false;
+  await new Promise(r => video.onseeked = r);
+  estado(`Grabando en tiempo real… (${fmtT(video.duration)}). No cambies de pestaña.`);
+  rec.start(1000);
+  await video.play();
+  let raf;
+  (function bucle() { pintar(); progreso(100 * video.currentTime / video.duration); if (!video.ended) raf = requestAnimationFrame(bucle); })();
+  await new Promise(r => video.onended = r);
+  cancelAnimationFrame(raf); rec.stop(); await fin;
+  video.controls = true;
+
+  const ext = tipo.includes('mp4') ? 'mp4' : 'webm';
+  const blob = new Blob(trozos, { type: tipo.split(';')[0] });
+  progreso(100);
+  descargar(blob, `${base()}_${m}.${ext}`, `✅ Listo: ${W}×${H}, ${fmtMB(blob.size)} (antes ${fmtMB(fichero.size)}).`);
+}
+
+// ---------- utilidades ----------
+function descargar(blob, nombre, msg) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.textContent = '⬇️ Descargar ' + nombre;
+  $('salida').innerHTML = ''; $('salida').appendChild(a); estado(msg);
+}
+function progreso(p) { $('bar').style.display = 'block'; $('bar').firstElementChild.style.width = Math.min(100, p) + '%'; }
+function estado(t) { $('estado').textContent = t; }
+function base() { return fichero.name.replace(/\.[^.]+$/, ''); }
+function fmtT(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function fmtMB(b) { return (b / 1048576).toFixed(1) + ' MB'; }
+</script>
+</body>
+</html>
